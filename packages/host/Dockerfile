@@ -75,7 +75,8 @@ RUN if [ -n "${DEBIAN_MIRROR}" ]; then \
   && fc-cache -f >/dev/null 2>&1 || true \
   && rm -rf /var/lib/apt/lists/*
 # uv / uvx: required to run Python-based stdio MCP servers (e.g. mcp-email-server) from the host.
-# Static binary; uv fetches its own managed Python on first use.
+# Python 3.12 (uv-managed) is baked in so MCP servers start instantly instead of
+# downloading an interpreter on first launch (that download is very slow from a CN NAS).
 ARG UV_VERSION=0.5.11
 RUN set -e; \
     case "$(uname -m)" in \
@@ -85,7 +86,8 @@ RUN set -e; \
     esac; \
     curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${UV_ARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin --strip-components=1 "uv-${UV_ARCH}/uv" "uv-${UV_ARCH}/uvx"; \
-    uv --version; uvx --version
+    uv --version; uvx --version; \
+    uv python install 3.12 && uv python list --only-installed
 ENV UV_PYTHON_PREFERENCE=only-managed \
     UV_LINK_MODE=copy
 ENV NODE_ENV=production \
