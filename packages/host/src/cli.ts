@@ -414,7 +414,7 @@ async function main() {
 
   if (opts.autoInit && !server.auth.isInitialized()) {
     const pw = opts.adminPassword || newToken().slice(0, 16);
-    const admin = server.auth.setupFirstRun({ username: 'admin', displayName: 'Admin', password: pw });
+    const admin = server.auth.setupFirstRun({ username: process.env.ROKBOT_ADMIN_USERNAME || 'joe', displayName: 'Joe', password: pw });
     console.log(`[rokbot-host] Initialized admin account: username=${admin.username} password=${pw}`);
   }
 
