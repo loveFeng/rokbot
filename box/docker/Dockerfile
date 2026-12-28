@@ -1,17 +1,22 @@
 # syntax=docker/dockerfile:1
 
 # --- Stage 1: build static boxd binary (linux/amd64 & linux/arm64) ---
-FROM --platform=$BUILDPLATFORM golang:1.24-bookworm AS builder
+# NOTE: `FROM --platform=$BUILDPLATFORM` needs BuildKit. Dropped so the legacy
+# builder (docker-compose 1.x on Synology DSM) can still build this image.
+FROM golang:1.24-bookworm AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH
+# Optional override for restricted networks, e.g. --build-arg GOPROXY=https://goproxy.cn,direct
+ARG GOPROXY=
 
 WORKDIR /src
 COPY daemon/go.mod ./
 RUN go mod download || true
 
 COPY daemon/ ./
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
+    GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}" \
     go build -trimpath -ldflags="-s -w" -o /out/boxd ./cmd/boxd
 
 # --- Stage 2: runtime computer image ---
@@ -20,6 +25,9 @@ FROM debian:bookworm-slim
 ARG DEBIAN_MIRROR=
 ARG BOX_IMAGE_VERSION=
 ARG BOX_IMAGE_DIGEST=
+# Optional registry overrides for restricted networks (defaults keep upstream behaviour).
+ARG NPM_REGISTRY=
+ARG PIP_INDEX_URL=
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -87,7 +95,9 @@ RUN if [ -n "${DEBIAN_MIRROR}" ]; then \
       fonts-noto-color-emoji \
       fonts-wqy-zenhei \
       dbus-x11 \
-    && pip3 install --no-cache-dir --break-system-packages \
+    && if [ -n "${PIP_INDEX_URL}" ]; then PIP_OPTS="--index-url ${PIP_INDEX_URL}"; else PIP_OPTS=""; fi \
+    && if [ -n "${NPM_REGISTRY}" ]; then npm config set registry "${NPM_REGISTRY}"; fi \
+    && pip3 install --no-cache-dir --break-system-packages ${PIP_OPTS} \
       python-docx \
       openpyxl \
       python-pptx \

@@ -3,7 +3,7 @@
 # Supports build context = repository root (used by docker-compose.yml,
 # bundling packages/web-ui/dist into /app/web-dist when present) or packages/host,
 # after `pnpm --filter @rokbot/host build` (and optionally `pnpm --filter @rokbot/web-ui build`).
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS tailcat-build
+FROM golang:1.27-bookworm AS tailcat-build
 ARG TARGETOS=linux
 ARG TARGETARCH
 ARG GOPROXY=
@@ -15,7 +15,7 @@ RUN set -e; \
   if [ -f /src/tailcat/go.mod ]; then \
     cd /src/tailcat; \
     if [ -n "${GOPROXY}" ]; then export GOPROXY="${GOPROXY}"; fi; \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
       go build -trimpath -ldflags="-s -w" -o /out/rokbot-tailcat ./cmd/rokbot-tailcat; \
     chmod 755 /out/rokbot-tailcat; \
   fi
@@ -23,6 +23,7 @@ RUN set -e; \
 FROM node:22-bookworm-slim AS build
 
 ARG DEBIAN_MIRROR=
+ARG NPM_REGISTRY=
 
 RUN if [ -n "${DEBIAN_MIRROR}" ]; then \
       MIRROR_URL="${DEBIAN_MIRROR}"; \
@@ -55,6 +56,7 @@ RUN set -e; \
     mkdir -p /app/web-dist; \
   fi; \
   node -e "const p=JSON.parse(require('fs').readFileSync('/app/package.json','utf8')); delete p.dependencies['@rokbot/protocol']; delete p.devDependencies; require('fs').writeFileSync('/app/package.json', JSON.stringify(p,null,2));"; \
+  if [ -n "${NPM_REGISTRY}" ]; then npm config set registry "${NPM_REGISTRY}"; fi; \
   npm install --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim AS runtime
