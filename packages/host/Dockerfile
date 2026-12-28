@@ -71,9 +71,23 @@ RUN if [ -n "${DEBIAN_MIRROR}" ]; then \
         sed -i "s|http://deb.debian.org/debian-security|${MIRROR_URL}/debian-security|g; s|http://deb.debian.org/debian|${MIRROR_URL}/debian|g" /etc/apt/sources.list; \
       fi; \
     fi \
-  && apt-get update && apt-get install -y --no-install-recommends ca-certificates fonts-wqy-zenhei fontconfig \
+  && apt-get update && apt-get install -y --no-install-recommends ca-certificates curl fonts-wqy-zenhei fontconfig \
   && fc-cache -f >/dev/null 2>&1 || true \
   && rm -rf /var/lib/apt/lists/*
+# uv / uvx: required to run Python-based stdio MCP servers (e.g. mcp-email-server) from the host.
+# Static binary; uv fetches its own managed Python on first use.
+ARG UV_VERSION=0.5.11
+RUN set -e; \
+    case "$(uname -m)" in \
+      x86_64|amd64) UV_ARCH=x86_64-unknown-linux-gnu ;; \
+      aarch64|arm64) UV_ARCH=aarch64-unknown-linux-gnu ;; \
+      *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${UV_ARCH}.tar.gz" \
+      | tar -xz -C /usr/local/bin --strip-components=1 "uv-${UV_ARCH}/uv" "uv-${UV_ARCH}/uvx"; \
+    uv --version; uvx --version
+ENV UV_PYTHON_PREFERENCE=only-managed \
+    UV_LINK_MODE=copy
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=18990 \
